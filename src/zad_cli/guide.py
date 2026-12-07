@@ -18,7 +18,11 @@ into a file. It carries no Rich markup for the same reason.
 
 from __future__ import annotations
 
+import enum
+import pathlib
 import re
+import types
+import typing
 from typing import Any
 
 
@@ -432,6 +436,29 @@ class UnknownSectionError(ValueError):
 # --- The generated part ------------------------------------------------------------
 
 
+_ANNOTATION_NAMES = {int: "int", float: "float", str: "str", bool: "bool"}
+
+
+def _param_type(param: Any) -> tuple[str, list[Any] | None]:
+    """A parameter's type name and choices, from whichever Typer built it.
+
+    Up to 0.28 a parameter carries a Click ``type``; from 0.29 Typer keeps only the Python
+    annotation, on ``type_descriptor``.
+    """
+    if hasattr(param, "type"):
+        choices = getattr(param.type, "choices", None)
+        return getattr(param.type, "name", "") or "", list(choices) if choices else None
+    annotation = getattr(getattr(param, "type_descriptor", None), "annotation", None)
+    # `X | None` and `list[X]` describe how often, not what; the guide says that elsewhere.
+    while typing.get_origin(annotation) in (typing.Union, types.UnionType, list, tuple):
+        annotation = next((a for a in typing.get_args(annotation) if a is not type(None)), None)
+    if isinstance(annotation, type) and issubclass(annotation, enum.Enum):
+        return "choice", [member.value for member in annotation]
+    if isinstance(annotation, type) and issubclass(annotation, pathlib.PurePath):
+        return "path", None
+    return _ANNOTATION_NAMES.get(annotation, ""), None
+
+
 def _param_record(param: Any) -> dict[str, Any] | None:
     """One option or positional argument, as the CLI itself declares it."""
     if param.hidden or param.name in ("help",):
@@ -447,10 +474,9 @@ def _param_record(param: Any) -> dict[str, Any] | None:
         if help_text:
             record["help"] = help_text
     # str and bool are what a flag is by default; naming them adds noise, not information.
-    type_name = getattr(param.type, "name", "") or ""
+    type_name, choices = _param_type(param)
     if type_name and type_name not in ("text", "str", "bool", "boolean"):
         record["type"] = type_name
-    choices = getattr(param.type, "choices", None)
     if choices:
         record["choices"] = list(choices)
     if getattr(param, "multiple", False):

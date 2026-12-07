@@ -5,11 +5,12 @@ name: Dependabot auto-merge
 # with one major in it is held back whole.
 
 on:
-  # `pull_request` hands a Dependabot branch a read-only token, which cannot approve or
-  # merge; this event runs against the base branch instead, so nothing is checked out.
-  # `synchronize` is in the list because dismiss_stale_reviews drops the approval on
-  # every rebase.
-  pull_request_target:
+  # Not `pull_request_target`: GitHub blocks that event in public repositories since
+  # 2 December 2026, and the run then ends in startup_failure without a single job.
+  # Under `pull_request` a Dependabot run gets a read-only token unless the job asks for
+  # more, which the `permissions` block below does. `synchronize` is in the list because
+  # dismiss_stale_reviews drops the approval on every rebase.
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions: {}
@@ -17,7 +18,10 @@ permissions: {}
 jobs:
   auto-merge:
     runs-on: ubuntu-latest
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    # This event runs the workflow file from the PR branch, so both conditions: the PR
+    # is Dependabot's, and so is the push that triggered this run. A person pushing to a
+    # Dependabot branch gets no write token and no approval in their name.
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
     permissions:
       contents: write
       pull-requests: write

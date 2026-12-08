@@ -26,11 +26,26 @@ jobs:
       contents: write
       pull-requests: write
     steps:
+      # The workflow runs from the PR branch, so a bump of an action in this file would
+      # run the new version with a write token and approve itself. Such a PR waits for a
+      # person, and this check comes first so the bumped action never runs at all.
+      - id: scope
+        run: |
+          # Read first, match after: if gh fails the step fails, and nothing gets approved.
+          files=$(gh pr diff --name-only "$PR_URL")
+          if grep -qxF '.github/workflows/dependabot-auto-merge.yml' <<<"$files"; then
+            echo "self=true" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ github.token }}
+
       # Pinned: this job can approve and merge, and a tag can be repointed silently.
-      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - if: steps.scope.outputs.self != 'true'
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
         id: metadata
 
-      - if: steps.metadata.outputs.update-type != 'version-update:semver-major'
+      - if: steps.scope.outputs.self != 'true' && steps.metadata.outputs.update-type != 'version-update:semver-major'
         run: |
           gh pr review --approve "$PR_URL"
           gh pr merge --auto --squash "$PR_URL"

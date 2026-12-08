@@ -134,6 +134,10 @@ def login_command(
     Needed only for `project list` and `project create`; every other command uses the
     project's API key.
 
+    The token is stored in `.env.zadctl` in the directory you run from; when git would not
+    ignore that file, zadctl adds it to `.git/info/exclude` and says so, so the token stays
+    out of commits.
+
     The device flow is tried first because it needs no local listener, so it works over
     SSH and in a container. Both flows require the platform's OAuth client to allow them:
     if neither is enabled, obtain a token another way and pass it with --token.

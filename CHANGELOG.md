@@ -8,6 +8,14 @@ See: https://python-semantic-release.readthedocs.io/
 ## Unreleased
 
 ### Fixed
+- **`zadctl login` no longer leaves the SSO token one commit away from git.** On 8 December
+  2026, `zadctl login` wrote a production token into the working tree of a repo without an
+  `.env*` ignore rule. The file was untracked, so it stood ready for a commit, and the CLI
+  said nothing. Now when `zadctl` writes a secret (`ZAD_SSO_TOKEN`, `ZAD_SSO_REFRESH_TOKEN`
+  or `ZAD_API_KEY`) to `.env.zadctl` (or `.env` when that is the file in use), it checks
+  whether git ignores the file. If not, it adds the filename to this working tree's
+  `.git/info/exclude` (local, never committed) and says so once per process. When the file is
+  already tracked, a warning says to rotate the secret: `zadctl logout` and `zadctl login` again.
 - **`project use` no longer sends a signed-in user back to `zadctl login`.** When the project
   listing carries no key, it said to sign in and try again, which changes nothing for someone
   who is signed in. It now says to make a token in the Operations Manager, on the project's

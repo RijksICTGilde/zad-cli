@@ -1,4 +1,4 @@
-"""The `.env.zadctl` in the working directory: the one place this CLI writes.
+"""The `.env.zadctl` in the working directory: where this CLI keeps what it remembers.
 
 Everything the CLI remembers lives here, next to the project it belongs to: the API URL,
 the active project, its API key, the SSO token and the defaults. There is no file in the
@@ -8,8 +8,8 @@ A single store under ``~`` has one active project, so two terminals in two check
 over it: the one that logged in last decides what the other one talks to. Keeping the state
 next to the code makes directories independent, which is the unit people actually work in.
 
-The file holds secrets, so it is written 0600 and the CLI refuses to be quiet about one that
-git would pick up.
+The file holds secrets, so it is written 0600. When git would pick it up, the CLI adds its
+name to `.git/info/exclude`, the one other file it touches, or says why it could not.
 
 **Why not plain `.env`.** That name belongs to whoever got to the directory first: docker
 compose, a dotenv loader, a colleague's script. Writing there means editing a shared file and

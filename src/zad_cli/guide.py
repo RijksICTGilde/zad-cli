@@ -110,7 +110,9 @@ _AUTH = [
     "means it expired.",
     "`zadctl project use <name>` writes the project and its key together to the "
     "`.env.zadctl` here (mode 0600), so switching "
-    "cannot leave the previous project's key behind. An exported `-p` or "
+    "cannot leave the previous project's key behind. `zadctl login` writes the SSO token to "
+    "that same file, and when git would not ignore it, zadctl adds it to `.git/info/exclude` "
+    "and says so, so a secret cannot travel along in a commit. An exported `-p` or "
     "`ZAD_PROJECT_ID` still wins over the file. Keys are masked in output and never "
     "logged: `--verbose` prints method, path, body and params, never headers.",
 ]

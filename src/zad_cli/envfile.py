@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import os
 import stat
+import subprocess
 from pathlib import Path
 
 ENV_FILENAME = ".env.zadctl"
@@ -175,6 +176,8 @@ def write(updates: dict[str, str | None]) -> Path:
     if path.name == LEGACY_ENV_FILENAME:
         global _wrote_legacy
         _wrote_legacy = True
+    if any(key in SECRET_VARS and value is not None for key, value in updates.items()):
+        _guard_git_ignore(path)
     return path
 
 
@@ -221,19 +224,105 @@ def legacy_files() -> list[Path]:
     return [p for p in (LEGACY_DIR / "config.toml", LEGACY_DIR / "credentials.toml") if p.exists()]
 
 
-def is_git_ignored() -> bool | None:
-    """Whether git would ignore this .env. ``None`` when there is no git to ask."""
-    import subprocess
-
+def _git(*args: str) -> subprocess.CompletedProcess[bytes] | None:
+    """One git command in the current directory. ``None`` when git cannot be asked."""
     try:
-        result = subprocess.run(
-            ["git", "check-ignore", "-q", str(env_path())],
-            capture_output=True,
-            cwd=str(Path.cwd()),
-            timeout=5,
-        )
+        return subprocess.run(["git", *args], capture_output=True, cwd=str(Path.cwd()), timeout=5)
     except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def is_git_ignored(path: Path | None = None) -> bool | None:
+    """Whether git would ignore this .env. ``None`` when there is no git to ask."""
+    result = _git("check-ignore", "-q", str(path or env_path()))
+    if result is None:
         return None
     if result.returncode in (0, 1):
         return result.returncode == 0
     return None
+
+
+def _is_git_tracked(path: Path) -> bool:
+    """Whether the file is already in git, where an ignore rule no longer helps."""
+    result = _git("ls-files", "--error-unmatch", str(path))
+    return result is not None and result.returncode == 0
+
+
+def _exclude_file() -> Path | None:
+    """This working tree's private exclude file, wherever git keeps it.
+
+    Asked of git rather than composed, because `.git` is a file pointing elsewhere in a
+    worktree and in a submodule.
+
+    `os.fsdecode` and not `.decode()`: a path is bytes on this platform, and in a linked
+    worktree git answers with the main repo's path, which strict utf-8 then refuses to read.
+    """
+    result = _git("rev-parse", "--git-path", "info/exclude")
+    if result is None or result.returncode != 0:
+        return None
+    name = os.fsdecode(result.stdout).rstrip("\n")
+    return Path(name) if name else None
+
+
+def _add_to_exclude(filename: str) -> bool:
+    """Add one filename to `.git/info/exclude`, at most once. Whether that succeeded.
+
+    `.git/info/exclude` and not `.gitignore`: it is local, is never committed, and changes
+    no tracked file of anyone else's.
+
+    `os.fsdecode` and not `read_text()`: a pattern in this file names a path, so it can hold
+    bytes that are not utf-8, and a guard that raises there defeats what it is guarding.
+    """
+    exclude = _exclude_file()
+    if exclude is None:
+        return False
+    try:
+        existing = os.fsdecode(exclude.read_bytes()) if exclude.exists() else ""
+        patterns = [line.strip() for line in existing.splitlines() if not line.strip().startswith("#")]
+        if filename not in patterns:
+            exclude.parent.mkdir(parents=True, exist_ok=True)
+            prefix = "" if not existing or existing.endswith("\n") else "\n"
+            with exclude.open("a") as handle:
+                handle.write(f"{prefix}{filename}\n")
+    except OSError:
+        return False
+    return True
+
+
+def _guard_git_ignore(path: Path) -> None:
+    """Make sure git ignores the file we just wrote a secret to, and say so.
+
+    Never fatal: the command the user asked for has already done its work, and a token
+    that is merely unignored is not worth failing over.
+    """
+    global _git_ignore_reported
+    if _git_ignore_reported or is_git_ignored(path) is not False:
+        return
+
+    from zad_cli.output.formatter import err_console
+
+    _git_ignore_reported = True
+    if _is_git_tracked(path):
+        err_console.print(
+            f"[yellow]! {path.name} is tracked by git and holds a secret. An ignore rule no longer\n"
+            f"  helps: remove it from git, then rotate the secret with `zadctl logout` and\n"
+            f"  `zadctl login`.[/yellow]"
+        )
+        return
+
+    if _add_to_exclude(path.name) and is_git_ignored(path):
+        err_console.print(
+            f"[yellow]! {path.name} was not git-ignored here; added it to .git/info/exclude so the\n"
+            f"  secret stays out of commits.[/yellow]"
+        )
+        return
+
+    err_console.print(
+        f"[yellow]! {path.name} holds a secret and git does not ignore it here. zadctl could not\n"
+        f"  make it ignored -- add this line to .gitignore yourself, and look for a rule\n"
+        f"  that un-ignores it:\n"
+        f"    {path.name}[/yellow]"
+    )
+
+
+_git_ignore_reported = False

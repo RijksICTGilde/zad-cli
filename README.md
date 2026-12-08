@@ -136,6 +136,10 @@ zadctl login
 zadctl project use          # pick from a list of the projects you are a member of
 ```
 
+The token lands in `.env.zadctl` in the directory you run from; when git would not ignore
+that file, zadctl adds it to `.git/info/exclude` and says so, so the token cannot travel
+along in a commit.
+
 `zadctl project use <name>` works too, and `zadctl project select` is the same command. Picking
 needs a terminal: in a pipeline or with `-o json` it asks for a name instead of guessing.
 After picking, nothing else has to be set: the project, its API key and the API they belong
@@ -299,7 +303,10 @@ defaults**.
 remembers goes there, next to the project it belongs to. Nothing is written under `~`, so
 two checkouts can work on two projects at the same time without deciding for each other
 which one is active. The file is written mode 0600 because it holds the API key and the
-access token, and `zadctl config list` warns when git would not ignore it.
+access token, and `zadctl config list` warns when git would not ignore it. A write that
+carries a secret goes further: it adds the filename to this working tree's
+`.git/info/exclude` (local, never committed, nobody else's tracked file touched) so a
+repo without an `.env*` rule cannot take the token along in a commit.
 
 Not plain `.env`: that name belongs to whoever reaches the directory first — docker compose,
 a dotenv loader, a colleague's script. Writing there means editing a shared file and setting

@@ -310,3 +310,41 @@ def test_an_explicit_unknown_is_not_the_platform():
 
     assert d.fault is Fault.UNKNOWN
     assert d.exit_code == 3
+
+
+def test_a_name_that_already_exists_is_not_a_conflict_that_settles():
+    """`existing` names what is there, and nothing a second attempt changes.
+
+    The general 409 step says to retry once it settles. A key that is already set stays
+    set, so the step has to be the other verb instead.
+    """
+    body = {"detail": {"detail": "Deze namen bestaan al: APP_MODE. Gebruik PATCH.", "existing": ["APP_MODE"]}}
+
+    d = diagnose_http_error(409, body)
+
+    assert d.fault is Fault.USER_INPUT
+    assert d.details == ["APP_MODE"]
+    assert d.refused_names == ["APP_MODE"]
+    steps = " ".join(d.next_steps)
+    assert "settle" not in steps
+    assert "--force" not in steps
+    assert "set" in steps
+
+
+def test_a_name_that_is_not_set_points_at_add():
+    """`unknown` names what is missing; `project describe` does not list values."""
+    body = {"detail": {"detail": "Deze namen bestaan niet: APP_MODE.", "unknown": ["APP_MODE"]}}
+
+    d = diagnose_http_error(404, body)
+
+    assert d.fault is Fault.USER_INPUT
+    assert d.details == ["APP_MODE"]
+    steps = " ".join(d.next_steps)
+    assert "add" in steps
+    assert "project describe" not in steps
+
+
+def test_the_names_reach_json_output():
+    body = {"detail": {"detail": "Deze namen bestaan al: A, B.", "existing": ["A", "B"]}}
+
+    assert diagnose_http_error(409, body).to_dict()["details"] == ["A", "B"]

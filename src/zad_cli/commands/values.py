@@ -21,11 +21,13 @@ key/value service upstream costs one line.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated, Any
 
 import typer
 
-from zad_cli.api.errors import Diagnosis, Fault
+from zad_cli.api.errors import Diagnosis, Fault, value_name_steps
 from zad_cli.helpers import (
     complete_component,
     complete_deployment,
@@ -310,6 +312,20 @@ def build_app(service_name: str, *, noun: str, help_text: str, names_field: str,
             next_steps=["Check the component exists: zadctl component list."],
         )
 
+    @contextmanager
+    def naming_this_group() -> Iterator[None]:
+        """Inject the group name (env/alias) into refused-name steps."""
+        from zad_cli.api.client import ZadApiError
+
+        try:
+            yield
+        except ZadApiError as e:
+            if e.diagnosis is not None and e.diagnosis.refused_names:
+                e.diagnosis.next_steps = value_name_steps(
+                    e.status_code, e.diagnosis.refused_names, f"zadctl {app_name}"
+                )
+            raise
+
     def _endpoint_shape(deployment: str | None) -> str:
         """The values path of the layer being read, without the concrete names in it."""
         return ".../values/" + (DEPLOYMENT_LAYER if deployment else COMPONENT_LAYER)
@@ -431,7 +447,8 @@ def build_app(service_name: str, *, noun: str, help_text: str, names_field: str,
         if dry_run:
             render_dry_run(formatter, "POST", path, {"values": values})
             return
-        result = client.add_service_values(path, values)
+        with naming_this_group():
+            result = client.add_service_values(path, values)
         formatter.render(result)
         formatter.render_success(f"Added {len(values)} {noun}(s) to '{component}'.")
         surface_warnings(ctx, formatter, result)
@@ -461,7 +478,8 @@ def build_app(service_name: str, *, noun: str, help_text: str, names_field: str,
         if dry_run:
             render_dry_run(formatter, "PATCH", path, {"values": values})
             return
-        result = client.change_service_values(path, values)
+        with naming_this_group():
+            result = client.change_service_values(path, values)
         formatter.render(result)
         formatter.render_success(f"Changed {len(values)} {noun}(s) on '{component}'.")
         surface_warnings(ctx, formatter, result)
@@ -489,7 +507,8 @@ def build_app(service_name: str, *, noun: str, help_text: str, names_field: str,
             return
         confirm_action(f"Remove {', '.join(keys)} from component '{component}'?", yes, ctx)
 
-        result = client.remove_service_value(path, keys[0]) if single else client.remove_service_values(path, keys)
+        with naming_this_group():
+            result = client.remove_service_value(path, keys[0]) if single else client.remove_service_values(path, keys)
         formatter.render(result)
         formatter.render_success(f"Removed {len(keys)} {noun}(s) from '{component}'.")
         surface_warnings(ctx, formatter, result)

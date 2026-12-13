@@ -157,6 +157,9 @@ class Diagnosis:
     details: list[str] = field(default_factory=list)
     next_steps: list[str] = field(default_factory=list)
     status_code: int | None = None
+    # The value names the API refused by name, so the command that ran can name its own
+    # verbs in the step without re-reading the response body it never receives.
+    refused_names: list[str] = field(default_factory=list)
 
     @property
     def source(self) -> str:
@@ -291,6 +294,32 @@ def _format_used_by(used_by: object) -> list[str]:
     return lines
 
 
+# 409 and 404 on values routes list refused keys by name. Keyed on the field, never on Dutch text.
+_REFUSED_NAMES_FIELD: dict[int, str] = {409: "existing", 404: "unknown"}
+
+
+def refused_value_names(status_code: int, body: object) -> list[str]:
+    """The value names a 409 or 404 refuses, as the API lists them."""
+    detail = body.get("detail") if isinstance(body, dict) else None
+    key = _REFUSED_NAMES_FIELD.get(status_code)
+    if key is None or not isinstance(detail, dict):
+        return []
+    names = detail.get(key)
+    return [str(name) for name in names] if isinstance(names, list) else []
+
+
+def value_name_steps(status_code: int, names: list[str], command: str = "") -> list[str]:
+    """Steps for a refused value name (set or add, never retry).
+
+    ``command`` is the group that ran (``zadctl env``); empty if not known.
+    """
+    prefix = f"{command} " if command else ""
+    joined = ", ".join(names)
+    if status_code == 409:
+        return [f"Already set: {joined}. Change it with `{prefix}set`."]
+    return [f"Not set: {joined}. Add it with `{prefix}add`; `{prefix}list` shows what is set."]
+
+
 def diagnose_http_error(
     status_code: int, body: object, *, auth: str | None = None, endpoint_known: bool | None = None
 ) -> Diagnosis:
@@ -399,6 +428,12 @@ def diagnose_http_error(
         next_steps = [
             "Remove the references listed above first, or pass --force to delete them along with it.",
         ]
+    # After the used_by step, so a refused name wins over it: a name that already exists is
+    # not a reference to remove, and neither is one that does not exist.
+    refused = refused_value_names(status_code, body)
+    if refused:
+        details = [*details, *refused]
+        next_steps = value_name_steps(status_code, refused)
     return Diagnosis(
         fault=fault,
         headline=headline,
@@ -406,6 +441,7 @@ def diagnose_http_error(
         details=details,
         next_steps=next_steps,
         status_code=status_code,
+        refused_names=refused,
     )
 
 

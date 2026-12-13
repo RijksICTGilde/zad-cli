@@ -8,6 +8,13 @@ See: https://python-semantic-release.readthedocs.io/
 ## Unreleased
 
 ### Fixed
+- **A name that is already set no longer reads as a conflict that will pass.** The values
+  routes now answer `zadctl env add` with a 409 and `zadctl env set` / `unset` with a 404,
+  naming the keys that already exist or are not set. The CLI reads these names as data
+  (not the Dutch sentence) and responds with the right verb: `zadctl env set` for a 409 with
+  names, `zadctl env add` for a 404. These show in `details` for `--output json`. A 409
+  without names keeps the general "retry once it settles" step. Both are `UserInput`,
+  exit code 1.
 - **`zadctl login` no longer leaves the SSO token one commit away from git.** On 8 December
   2026, `zadctl login` wrote a production token into the working tree of a repo without an
   `.env*` ignore rule. The file was untracked, so it stood ready for a commit, and the CLI

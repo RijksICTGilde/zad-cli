@@ -413,3 +413,42 @@ def test_two_components_is_refused_rather_than_guessed():
     result = run("env", "list", "backend", "-c", "frontend")
     assert result.exit_code != 0
     assert "Pass one" in " ".join(result.output.split())
+
+
+# --- A name that exists, and one that does not ---
+
+
+def _refused(status: int, field: str, names: list[str]):
+    return httpx.Response(status, json={"detail": {"detail": "Deze namen.", field: names}})
+
+
+@respx.mock
+@pytest.mark.parametrize("group", ["env", "alias"])
+def test_add_of_an_existing_name_points_at_this_group_s_set(group: str):
+    """The step names the command that ran: `zadctl env set`, not the API's PATCH."""
+    respx.post(ENV_BASE if group == "env" else ALIAS_BASE).mock(return_value=_refused(409, "existing", ["APP_MODE"]))
+    result = run(group, "add", "APP_MODE=demo", "-c", "web", "-y")
+    assert result.exit_code == 1, result.output
+    assert f"zadctl {group} set" in result.output
+    assert "APP_MODE" in result.output
+
+
+@respx.mock
+@pytest.mark.parametrize("group", ["env", "alias"])
+def test_set_of_an_unknown_name_points_at_this_group_s_add(group: str):
+    respx.patch(ENV_BASE if group == "env" else ALIAS_BASE).mock(return_value=_refused(404, "unknown", ["APP_MODE"]))
+    result = run(group, "set", "APP_MODE=demo", "-c", "web", "-y")
+    assert result.exit_code == 1, result.output
+    assert f"zadctl {group} add" in result.output
+
+
+@respx.mock
+def test_unset_of_an_unknown_name_has_nothing_to_remove():
+    """Removing a name that is not set: adding it is the opposite of what was asked."""
+    respx.delete(f"{ENV_BASE}/APP_MODE").mock(return_value=_refused(404, "unknown", ["APP_MODE"]))
+    result = run("env", "unset", "APP_MODE", "-c", "web", "-y")
+    assert result.exit_code == 1, result.output
+    output = " ".join(result.output.split())
+    assert "nothing to remove" in output
+    assert "zadctl env list" in output
+    assert "zadctl env add" not in output

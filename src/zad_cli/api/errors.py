@@ -157,6 +157,9 @@ class Diagnosis:
     details: list[str] = field(default_factory=list)
     next_steps: list[str] = field(default_factory=list)
     status_code: int | None = None
+    # The value names the API refused by name, so the command that ran can name its own
+    # verbs in the step without re-reading the response body it never receives.
+    refused_names: list[str] = field(default_factory=list)
 
     @property
     def source(self) -> str:
@@ -291,6 +294,20 @@ def _format_used_by(used_by: object) -> list[str]:
     return lines
 
 
+# 409 and 404 on values routes list refused keys by name. Keyed on the field, never on Dutch text.
+_REFUSED_NAMES_FIELD: dict[int, str] = {409: "existing", 404: "unknown"}
+
+
+def refused_value_names(status_code: int, body: object) -> list[str]:
+    """The value names a 409 or 404 refuses, as the API lists them."""
+    detail = body.get("detail") if isinstance(body, dict) else None
+    key = _REFUSED_NAMES_FIELD.get(status_code)
+    if key is None or not isinstance(detail, dict):
+        return []
+    names = detail.get(key)
+    return [str(name) for name in names] if isinstance(names, list) else []
+
+
 def diagnose_http_error(
     status_code: int, body: object, *, auth: str | None = None, endpoint_known: bool | None = None
 ) -> Diagnosis:
@@ -399,6 +416,14 @@ def diagnose_http_error(
         next_steps = [
             "Remove the references listed above first, or pass --force to delete them along with it.",
         ]
+    # The names are data, so they go in `details` here. Which verb fixes them depends on the
+    # command that ran, so the values commands write that step; this layer only drops the
+    # retry advice, because a name that already exists does not settle.
+    refused = refused_value_names(status_code, body)
+    if refused:
+        details = [*details, *refused]
+        if status_code == 409:
+            next_steps = ["The names listed above already exist; retrying will not change that."]
     return Diagnosis(
         fault=fault,
         headline=headline,
@@ -406,6 +431,7 @@ def diagnose_http_error(
         details=details,
         next_steps=next_steps,
         status_code=status_code,
+        refused_names=refused,
     )
 
 

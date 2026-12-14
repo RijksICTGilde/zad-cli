@@ -443,8 +443,12 @@ def test_set_of_an_unknown_name_points_at_this_group_s_add(group: str):
 
 
 @respx.mock
-def test_unset_of_an_unknown_name_points_at_add():
+def test_unset_of_an_unknown_name_has_nothing_to_remove():
+    """Removing a name that is not set: adding it is the opposite of what was asked."""
     respx.delete(f"{ENV_BASE}/APP_MODE").mock(return_value=_refused(404, "unknown", ["APP_MODE"]))
     result = run("env", "unset", "APP_MODE", "-c", "web", "-y")
     assert result.exit_code == 1, result.output
-    assert "zadctl env add" in result.output
+    output = " ".join(result.output.split())
+    assert "nothing to remove" in output
+    assert "zadctl env list" in output
+    assert "zadctl env add" not in output

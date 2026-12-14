@@ -308,18 +308,6 @@ def refused_value_names(status_code: int, body: object) -> list[str]:
     return [str(name) for name in names] if isinstance(names, list) else []
 
 
-def value_name_steps(status_code: int, names: list[str], command: str = "") -> list[str]:
-    """Steps for a refused value name (set or add, never retry).
-
-    ``command`` is the group that ran (``zadctl env``); empty if not known.
-    """
-    prefix = f"{command} " if command else ""
-    joined = ", ".join(names)
-    if status_code == 409:
-        return [f"Already set: {joined}. Change it with `{prefix}set`."]
-    return [f"Not set: {joined}. Add it with `{prefix}add`; `{prefix}list` shows what is set."]
-
-
 def diagnose_http_error(
     status_code: int, body: object, *, auth: str | None = None, endpoint_known: bool | None = None
 ) -> Diagnosis:
@@ -428,12 +416,14 @@ def diagnose_http_error(
         next_steps = [
             "Remove the references listed above first, or pass --force to delete them along with it.",
         ]
-    # After the used_by step, so a refused name wins over it: a name that already exists is
-    # not a reference to remove, and neither is one that does not exist.
+    # The names are data, so they go in `details` here. Which verb fixes them depends on the
+    # command that ran, so the values commands write that step; this layer only drops the
+    # retry advice, because a name that already exists does not settle.
     refused = refused_value_names(status_code, body)
     if refused:
         details = [*details, *refused]
-        next_steps = value_name_steps(status_code, refused)
+        if status_code == 409:
+            next_steps = ["The names listed above already exist; retrying will not change that."]
     return Diagnosis(
         fault=fault,
         headline=headline,

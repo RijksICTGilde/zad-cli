@@ -366,7 +366,10 @@ def test_a_shell_completion_suppresses(monkeypatch: pytest.MonkeyPatch, name: st
     assert name in reason
 
 
-def test_catalog_offline_suppresses() -> None:
+def test_catalog_offline_suppresses(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+
     assert update.suppressed() == "ZAD_CATALOG_OFFLINE is set"
 
 

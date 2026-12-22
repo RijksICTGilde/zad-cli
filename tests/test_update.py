@@ -898,6 +898,37 @@ def test_the_upgrade_command_suppresses_its_own_notice(monkeypatch: pytest.Monke
     assert update.suppressed("table") == "zadctl upgrade is running"
 
 
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--verbose", "upgrade", "--check"],
+        ["-p", "someproject", "upgrade", "--check"],
+        ["--output", "table", "upgrade", "--check"],
+    ],
+)
+@respx.mock
+def test_a_global_option_before_upgrade_still_suppresses_the_notice(
+    monkeypatch: pytest.MonkeyPatch, argv: list[str]
+) -> None:
+    """The command is what Click resolved, not the first word on argv: `zadctl --verbose
+    upgrade` used to start the check, and its notice could land after the success line."""
+    respx.head(update.LATEST_URL).mock(return_value=_redirect(__version__))
+    monkeypatch.setenv("ZAD_VERSION_CHECK", "notify")
+    monkeypatch.setattr(sys, "argv", ["zadctl", *argv])
+    reasons: list[str | None] = []
+    real = update.suppressed
+
+    def recording(output_format: str | None = None, **kwargs: object) -> str | None:
+        reasons.append(real(output_format, **kwargs))
+        return reasons[-1]
+
+    monkeypatch.setattr(update, "suppressed", recording)
+
+    runner.invoke(app, argv)
+
+    assert reasons[0] == "zadctl upgrade is running"
+
+
 # ---------------------------------------------------------------------------
 # Prompt mode
 

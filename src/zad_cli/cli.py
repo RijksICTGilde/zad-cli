@@ -280,7 +280,7 @@ def main_callback(
     ctx.obj["refresh_catalog"] = refresh_catalog
     # Started here and reported in `main`: the request runs on a daemon thread while the
     # command does its own work, so nobody waits for GitHub to say there is nothing new.
-    update.start(settings)
+    update.start(settings, command=ctx.invoked_subcommand)
 
 
 def _other_binaries_on_path() -> list[dict[str, str]]:

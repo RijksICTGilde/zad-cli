@@ -326,13 +326,14 @@ def _argv_output_format() -> str:
     return (os.environ.get("ZAD_OUTPUT_FORMAT") or envfile.get("ZAD_OUTPUT_FORMAT") or "table").strip().lower()
 
 
-def suppressed(output_format: str | None = None) -> str | None:
+def suppressed(output_format: str | None = None, *, command: str | None = None) -> str | None:
     """Why the check is off without anyone configuring it, or None.
 
     The reason is a string rather than a bool so ``zadctl config list`` and a test can say
     *which* rule won. `output_format` is passed in where it has already been resolved; left
     out it is read off argv and the environment, because :func:`finish` runs after the
-    context is gone.
+    context is gone. `command` is the subcommand Click resolved; left out, it is the first
+    word on argv, which a global option in front of it hides.
     """
     # A completion runs for every keystroke and prints a word list; a notice in there ends
     # up as a suggestion. Click spells the variable `_<PROG>_COMPLETE`, and this program
@@ -343,7 +344,7 @@ def suppressed(output_format: str | None = None) -> str | None:
     # `zadctl upgrade` resolves the release itself and says what it did. The thread started
     # before it ran would otherwise land its notice *after* the green success line, naming
     # the command that had just finished, which reads as the upgrade having failed.
-    if sys.argv[1:2] == ["upgrade"]:
+    if (command if command is not None else (sys.argv[1:2] or [None])[0]) == "upgrade":
         return "zadctl upgrade is running"
     for name in ("CI", "GITHUB_ACTIONS"):
         if os.environ.get(name):
@@ -378,18 +379,19 @@ class _Pending:
 _pending: _Pending | None = None
 
 
-def start(settings: object) -> None:
+def start(settings: object, *, command: str | None = None) -> None:
     """Begin the check, if it is due, and return immediately.
 
     The result lands in a module global rather than on ``ctx.obj``: ``main()`` has no
     context object, and the notice has to be printed after the command is done with stdout.
+    `command` is the subcommand Click resolved, for :func:`suppressed`.
     """
     global _pending
 
     mode = str(getattr(settings, "version_check", "notify") or "notify").lower()
     if mode not in ("notify", "prompt"):
         return
-    if suppressed(getattr(settings, "output_format", None)):
+    if suppressed(getattr(settings, "output_format", None), command=command):
         return
     interval = float(getattr(settings, "version_check_interval", DEFAULT_INTERVAL) or DEFAULT_INTERVAL)
     if interval <= 0:

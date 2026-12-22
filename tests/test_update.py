@@ -1048,6 +1048,24 @@ def test_a_bare_argv0_is_not_the_binary_to_replace(monkeypatch: pytest.MonkeyPat
     assert decoy.read_bytes() == b"something else entirely"
 
 
+def test_another_zadctl_on_path_is_not_this_one(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """`python -m zad_cli` has an argv[0] that names no zadctl, and the first `zadctl` on PATH
+    is somebody else's install: replacing it, or reading its directory as this install's
+    kind, upgrades the wrong copy."""
+    other = tmp_path / "pipx" / "venvs" / "zad-cli" / "bin" / "zadctl"
+    other.parent.mkdir(parents=True)
+    other.write_bytes(b"another install")
+    venv = tmp_path / "project" / ".venv" / "bin" / "python"
+    monkeypatch.setattr(sys, "argv", [str(tmp_path / "zad_cli" / "__main__.py"), "upgrade"])
+    monkeypatch.setattr("shutil.which", lambda _name: str(other))
+    monkeypatch.setattr(sys, "executable", str(venv))
+    monkeypatch.setattr(sys, "prefix", str(venv.parent.parent))
+    monkeypatch.setattr(update, "_source_checkout", lambda: False)
+
+    assert update.executable_path() is None
+    assert update.install_kind() == "pip"
+
+
 def test_an_absolute_argv0_is_the_binary_to_replace(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     real = tmp_path / "zadctl"
     real.write_bytes(b"the old one")

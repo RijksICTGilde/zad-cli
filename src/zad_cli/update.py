@@ -506,17 +506,21 @@ def executable_path() -> Path | None:
     directory*. In a directory that happens to hold a file called `zadctl` (the build script
     in this repo makes one) the upgrade would then write the downloaded binary over that file
     and report success while the install on PATH was never touched.
+
+    No `shutil.which("zadctl")` either: that is the first zadctl on PATH, not this one, and
+    under `python -m zad_cli` it is whichever other install happens to come first. Both real
+    launches give an absolute argv[0]: a console script gets its own path from the
+    interpreter, and the compiled binary sets it itself.
     """
-    candidates = [sys.argv[0] if sys.argv else "", shutil.which("zadctl") or ""]
-    for candidate in candidates:
-        if not candidate or candidate == os.path.basename(candidate):
-            continue
-        try:
-            path = Path(candidate).resolve()
-        except OSError:
-            continue
-        if path.is_file() and path.name.startswith("zad"):
-            return path
+    candidate = sys.argv[0] if sys.argv else ""
+    if not candidate or candidate == os.path.basename(candidate):
+        return None
+    try:
+        path = Path(candidate).resolve()
+    except OSError:
+        return None
+    if path.is_file() and path.name.startswith("zad"):
+        return path
     return None
 
 

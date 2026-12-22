@@ -3,8 +3,9 @@
 Two things must never leak into a test run: the developer's own `.env`, and a real API.
 Both are switched off here for every test, so an individual test cannot forget.
 
-Since everything the CLI writes goes to the `.env` in the working directory, isolation is
-a temporary working directory. That also covers the variables the developer has exported:
+Since the CLI keeps all its state in the env file in the working directory, isolation is
+a temporary working directory; the catalog cache under `~` is pointed at a temporary
+directory too. That also covers the variables the developer has exported:
 they are cleared, so a shell that is pointed at a sandbox does not decide what the suite
 tests. For the same reason the shell's proxy variables are cleared: respx's pass-through
 honours them when it forwards the loopback callback, and a proxy that cannot reach

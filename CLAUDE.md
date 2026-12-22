@@ -32,7 +32,7 @@ Typer-based CLI with noun-verb command structure (`zadctl deployment create`, `z
 - **helpers.py** - Shared `get_helpers()`, `require_project()`, `require_service()`, `get_catalog()`, `resolve_target()`, `render_dry_run()` used by all command modules
 - **settings.py** - Resolves settings: flags > exported environment variables > the env file in the working directory > defaults. `SETTING_DOCS` says the same thing once as data (flag, env vars, config key, default) for `zadctl guide`
 - **guide.py** - `zadctl guide`: the whole CLI in one call. The command tree comes from Click, the examples from the docstrings that already carry them, the services from the registry and the settings from `SETTING_DOCS`. Only what is derivable from none of those is written out, in that module. Adding a list of commands, flags or service names here is what `tests/test_guide.py` exists to stop
-- **envfile.py** - The one file this CLI writes: the env file in the directory you run from. It owns the filename, the 0600 mode, the `setting -> ZAD_*` mapping (`ENV_VARS`), which variables are secret, and the git-ignore check. Nothing is written under `~`, because a single store there has one active project and two checkouts then fight over it
+- **envfile.py** - The one file this CLI keeps its state in: the env file in the directory you run from. It owns the filename, the 0600 mode, the `setting -> ZAD_*` mapping (`ENV_VARS`), which variables are secret, and the git-ignore check, which adds the filename to `.git/info/exclude` when git would otherwise pick up a secret. No state is kept under `~` (only the API caches in `~/.cache/zad`), because a single store there has one active project and two checkouts then fight over it
 - **config.py** - The named-setting layer on top of `envfile.py`, so `zadctl config set rollout false` writes `ZAD_ROLLOUT` and not a key nothing reads. `KNOWN_KEYS` is a closed set: `config set` refuses anything else, because a file is a bad place to find out that `ZAD_ROLOUT=false` did nothing. Values are validated where they are written, not where they are read, since this file is written once and read on every later run
 - **picker.py** - The arrow-key list (`zadctl project use` without a name). Rich draws it, the terminal's raw mode delivers the keys, everything goes to stderr; a numbered prompt is the fallback without raw mode
 - **credentials.py** - The secrets in that same env file: the project API key, the SSO access and refresh token, the active project. `store_api_key` writes the project, its key and the API URL together, because a key means nothing against a different API. An expired access token is refreshed silently on read
@@ -358,7 +358,7 @@ writes the project and its key together, and what it sets is a *fallback*: `-p` 
 
 **No real API calls in tests, and no reading of your own settings.** `tests/conftest.py`
 enforces both for every test: it chdirs into a temporary directory, which is what isolates
-the env file since that is the only thing the CLI writes, clears every `ZAD_*` variable the
+the env file, the only place the CLI keeps state, clears every `ZAD_*` variable the
 CLI reads so an exported one cannot decide what the suite tests, and sets
 `ZAD_CATALOG_OFFLINE=1` so the service catalog comes from the snapshot bundled at
 `src/zad_cli/data/services-snapshot.json` instead of the network. Tests that exercise

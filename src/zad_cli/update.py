@@ -716,10 +716,11 @@ def ensure_writable(target: Path) -> None:
 def install_archive(archive: bytes, *, name: str, sums: str, target: Path) -> None:
     """Verify `archive` against `sums` and put the binary it holds at `target`.
 
-    The verification is not optional: without it this command is a download-and-execute
-    mechanism, and a mirror or proxy that changed the bytes would be invisible. So a
-    mismatch, or a `SHA256SUMS` that does not mention this file at all, aborts before
-    anything is unpacked.
+    The verification is not optional: it catches a truncated or corrupted download and an
+    archive that is not the one the release lists. So a mismatch, or a `SHA256SUMS` that does
+    not mention this file at all, aborts before anything is unpacked. It does not prove who
+    built the archive: the sums come from the same release over the same connection, so
+    whoever can replace the archive there can replace them too.
     """
     import tempfile
 

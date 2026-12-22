@@ -113,8 +113,9 @@ zadctl upgrade --to v0.13.2   # a named release, so this goes back as well as fo
 
 One command for both installs, because it first works out how this copy got here. The
 standalone binary is downloaded, checked against the `SHA256SUMS` published next to it and
-replaced in place; an archive whose sha256 does not match is never unpacked, because without
-that check an upgrade command is a download-and-execute mechanism. A `uv tool`, `pipx` or
+replaced in place; an archive whose sha256 does not match is never unpacked. That check
+catches a broken or wrong download, not a forged one: `SHA256SUMS` comes from the same
+release, so it is only as trustworthy as the GitHub release itself. A `uv tool`, `pipx` or
 `pip`-in-a-virtualenv install is upgraded by running that tool, so whatever owns the install keeps owning it.
 A git working copy is not touched at all: there `git pull` is the upgrade, and the command
 says so rather than writing over your checkout. Neither is a zadctl that lives in the system

@@ -578,10 +578,15 @@ def settings_records() -> list[dict[str, Any]]:
 
 def service_records(api_url: str, *, refresh: bool = False) -> dict[str, Any]:
     """The service catalog, and where this copy of it came from."""
+    from zad_cli.api.client import ZadApiError
     from zad_cli.api.registry import load_catalog
 
     try:
         catalog = load_catalog(api_url, refresh=refresh)
+    except ZadApiError:
+        # An answer, not an absence: a guide to services this version cannot use is worse
+        # than the reason it cannot.
+        raise
     except Exception as e:  # noqa: BLE001 - a guide without the catalog still beats no guide
         return {"source": "unavailable", "error": str(e), "api_url": api_url, "services": []}
     return {

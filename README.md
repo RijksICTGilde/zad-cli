@@ -425,6 +425,14 @@ applied but a component is crash-looping) exit non-zero, so a pipeline fails the
 build instead of going green on an unhealthy app. Diagnostics go to **stderr**;
 data (and the json error object) go to **stdout**, so pipes stay clean.
 
+**A version the platform no longer supports.** Every request says which zadctl sent it, so
+the platform can answer that this version is below the minimum it supports. The platform side
+of that is still to land ([RIG-Cluster#353](https://github.com/RijksICTGilde/RIG-Cluster/pull/353));
+until then no API says it, and the CLI carries on as before. Once it does, the command fails
+with exit 1 and names the version to install and how to upgrade; a newer version that is only
+recommended gets one line on stderr. `zadctl login` asks before it signs in, and
+`zadctl version` shows the limits that are set.
+
 ## Commands
 
 ```

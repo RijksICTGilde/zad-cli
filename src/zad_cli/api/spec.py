@@ -65,10 +65,9 @@ def load_spec() -> dict[str, Any]:
 
 def live_url(api_url: str) -> str:
     """Where this API publishes its own spec: the host root, not under ``/api``."""
-    base = api_url.rstrip("/")
-    if base.endswith("/api"):
-        base = base[: -len("/api")]
-    return f"{base}/openapi.json"
+    from zad_cli import compat
+
+    return f"{compat.web_url(api_url)}/openapi.json"
 
 
 def live_cache_path(api_url: str) -> Path:
@@ -112,7 +111,11 @@ def load_live_spec(
 
     # `If-None-Match` turns the stale case into a question rather than a download: the spec
     # is half a megabyte and changes rarely, so the answer is nearly always `304`.
-    headers = {"If-None-Match": cached["etag"]} if cached and cached.get("etag") and not refresh else {}
+    from zad_cli import compat
+
+    headers = compat.headers()
+    if cached and cached.get("etag") and not refresh:
+        headers["If-None-Match"] = cached["etag"]
     try:
         response = httpx.get(live_url(api_url), timeout=timeout, follow_redirects=True, headers=headers)
         if response.status_code == 304 and cached:

@@ -7,6 +7,19 @@ See: https://python-semantic-release.readthedocs.io/
 
 ## Unreleased
 
+### Added
+- **zadctl is ready for a platform that says it is too old.** Every request now carries
+  `User-Agent: zadctl/<version>`, and the CLI understands the platform's version limits once
+  the platform publishes them. That side is not live yet: it is proposed in
+  [RIG-Cluster#353](https://github.com/RijksICTGilde/RIG-Cluster/pull/353), and until it lands
+  and an environment sets a minimum, nothing changes for anyone. Then a `426` (on any API call,
+  the service catalog included) says which version you have, which one is needed and how to
+  upgrade (exit 1, no retry); `X-ZADCTL-Recommended` becomes one line on stderr, once per run;
+  `zadctl login` asks `/version` before it goes to Keycloak, because a login never reaches the
+  API and an old version that signs in at the wrong realm otherwise fails with "Client not
+  found" and nothing that names the version; and `zadctl version` shows the limits that are
+  set. A server without these limits is left alone.
+
 ### Fixed
 - **A name that is already set no longer reads as a conflict that will pass.** The values
   routes now answer `zadctl env add` with a 409 and `zadctl env set` / `unset` with a 404,

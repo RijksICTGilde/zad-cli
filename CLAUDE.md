@@ -285,6 +285,17 @@ Rules for new code:
 - **Honesty:** when the API gives no category, the fault is `UNKNOWN` and we point at
   the logs (exit code 3); don't guess whose fault it is.
 
+**Version compatibility** lives in `compat.py`. Every request carries
+`User-Agent: zadctl/<version>` (`compat.headers()`, also on the bare `httpx` calls in
+`auth.py`, `registry.py`, `spec.py` and `server_version`). A `426` becomes
+`compat.diagnose_426` (USER_CONFIG, exit 1, never retried), also on the service catalog, where
+`registry._fetch` raises it past the snapshot fallback: a 426 is an answer, not an API that
+did not answer. `X-ZADCTL-Recommended` is said once per run by the response hook, and
+`zadctl login` asks `/version` (`clients.zadctl`) before Keycloak. Upgrade advice comes from
+`compat.how_to_upgrade` only. A server that publishes nothing, or a version that does not parse
+as `X.Y.Z`, never stops a command on this side: the platform decides who is too old, not the
+CLI. The platform side is RIG-Cluster#353 and is not live yet; everything here fails open.
+
 **Spec coupling:** `CATEGORY_FAULT` / `CATEGORY_HINT` are keyed by `ErrorCategory`, and
 `tests/test_spec_conformance.py` asserts the enum matches `api/upstream-openapi.json` and
 that every category is mapped. When the api-sync workflow surfaces a new `ErrorCategory`,

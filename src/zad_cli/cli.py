@@ -8,7 +8,7 @@ import sys
 import typer
 from typer.core import TyperGroup
 
-from zad_cli import __version__
+from zad_cli import __version__, compat
 from zad_cli.commands import (
     admin,
     attachment,
@@ -344,6 +344,13 @@ def version(
                 for key in ("name", "version", "commit", "branch", "build_date", "dirty", "pod", "image")
                 if key in server
             }
+            # What the platform says about this CLI, when it says anything: an older server
+            # leaves the field out and a server without limits sends nulls, and both are
+            # nothing to show rather than a blank that reads like a failed lookup.
+            limits = compat.client_limits(server)
+            shown = {key: limits[key] for key in ("minimum", "recommended") if limits.get(key)}
+            if shown:
+                info["server"]["zadctl"] = shown
         except Exception as e:  # noqa: BLE001 - an unreachable server must not hide the CLI version
             info["server"] = {"error": f"could not reach {ctx.obj['settings'].api_url}: {e}"}
         finally:

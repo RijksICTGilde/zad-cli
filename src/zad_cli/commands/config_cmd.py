@@ -160,9 +160,13 @@ def unset_value(
         return
     formatter.render_success(f"Unset {key} (removed from {path})")
     # What it falls back to is the question you have right after removing it.
-    from zad_cli.settings import Settings
+    from zad_cli.settings import InvalidSettingError, Settings
 
-    source = Settings.resolve().sources.get(key)
+    try:
+        source = Settings.resolve().sources.get(key)
+    except InvalidSettingError:
+        # Another value in the file is still wrong; the root callback has said which.
+        return
     if source:
         formatter.render_success(f"{key} now comes from: {source_label(source)}")
 
@@ -292,8 +296,12 @@ def _effective(ctx: typer.Context) -> list[dict[str, str]]:
     A remembered value that is being overruled by an exported variable looks like a bug in the
     CLI unless the table says which one won.
     """
-    from zad_cli import credentials
+    from zad_cli import credentials, update
 
+    if "settings" not in ctx.obj:
+        # There is nothing resolved to show; the root callback let `config` through only so
+        # the value can be put right, and the refusal is what every other command answers.
+        raise ctx.obj["settings_error"]
     settings = ctx.obj["settings"]
     sources = settings.sources
     values = {
@@ -310,6 +318,7 @@ def _effective(ctx: typer.Context) -> list[dict[str, str]]:
         "keycloak_realm": settings.keycloak_realm,
         "keycloak_client_id": settings.keycloak_client_id,
         "sso_issuer": settings.sso_issuer,
+        "version_check": _version_check_state(settings, update.suppressed(settings.output_format)),
     }
     # The token is read here rather than by Settings, so its layer is worked out the same
     # way: exported variable first, then the file. Reporting it as "built-in default" would
@@ -324,6 +333,20 @@ def _effective(ctx: typer.Context) -> list[dict[str, str]]:
         }
         for name, value in values.items()
     ]
+
+
+def _version_check_state(settings: object, reason: str | None) -> str:
+    """The mode, and why it is not happening when something switched it off by itself.
+
+    `notify` next to a run that never checks reads as a broken feature, so the rule that
+    won is named here rather than left to be guessed at. "in this run" is literal: two of the
+    rules (a format of json, a stderr that is not a terminal) are true of `config list` itself
+    and say nothing about the next command, which is why the scope is spelled out.
+    """
+    mode = str(getattr(settings, "version_check", "notify"))
+    if mode == "off" or reason is None:
+        return mode
+    return f"{mode} (not in this run: {reason})"
 
 
 def _token_source() -> str:

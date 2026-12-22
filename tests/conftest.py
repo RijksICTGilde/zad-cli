@@ -14,6 +14,10 @@ honours them when it forwards the loopback callback, and a proxy that cannot rea
 from __future__ import annotations
 
 import os
+import tempfile
+
+#: The developer's own tempdir, read before the session moves it (see `pytest_sessionstart`).
+REAL_TEMPDIR = tempfile.gettempdir()
 
 # Before anything imports zad_cli, because Rich decides per Console whether it may style and
 # the CLI builds those at import time. A fixture is too late: by then the consoles exist and
@@ -45,6 +49,20 @@ _ZAD_VARS = (
     "ZAD_VERSION_CHECK_INTERVAL",
     "ZAD_RELEASES_BASE_URL",
 )
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Point the tempdir into pytest's own base directory for the whole run.
+
+    Here and not in a fixture: the module-level `mkdtemp` calls in the test modules run at
+    collection, before any fixture. pytest keeps its base directory for the last few runs
+    and removes the rest, so nothing a test or a child process writes to "the tempdir"
+    outlives that, and none of it lands where a zadctl without a home looks for its cache.
+    """
+    root = session.config._tmp_path_factory.getbasetemp() / "tmpdir"
+    root.mkdir(exist_ok=True)
+    tempfile.tempdir = str(root)
+    os.environ["TMPDIR"] = str(root)
 
 
 @pytest.fixture(autouse=True)

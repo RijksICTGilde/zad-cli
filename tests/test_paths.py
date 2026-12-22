@@ -155,15 +155,36 @@ def test_the_service_catalog_still_answers_without_a_home() -> None:
     assert "postgresql-database" in done.stdout
 
 
-def test_the_cache_is_written_without_a_home() -> None:
-    """Not just importable: the fallback directory is one the CLI can actually write."""
+def test_the_cache_is_written_without_a_home(tmp_path: Path) -> None:
+    """Not just importable: the fallback directory is one the CLI can actually write.
+
+    In a tempdir of its own, because what it writes is a release number, and one left
+    behind is what the next zadctl without a home reads as the newest release.
+    """
     done = _run(
         NO_HOME + "from zad_cli import update\nupdate._write_state({'latest': '9.9.9'})\n"
-        "print(update.cached_latest())\nprint(update._state_path())\n"
+        "print(update.cached_latest())\nprint(update._state_path())\n",
+        TMPDIR=str(tmp_path),
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout.splitlines()[0] == "9.9.9"
-    assert done.stdout.splitlines()[1].startswith(tempfile.gettempdir())
+    assert done.stdout.splitlines()[1].startswith(str(tmp_path))
+
+
+def test_a_child_without_a_home_falls_back_outside_the_real_tempdir() -> None:
+    """The tempdir a test hands a child is the suite's, not the developer's.
+
+    `_run` passes this process's tempdir on, and that used to be the real one: the release
+    check then left `zad-cache-<uid>/version-check.json` behind, where a zadctl on this
+    machine without a home would read it.
+    """
+    from tests.conftest import REAL_TEMPDIR
+
+    done = _run(NO_HOME + "from zad_cli import update\nprint(update._state_path())\n")
+
+    assert done.returncode == 0, done.stderr
+    fallback = Path(done.stdout.strip()).parent
+    assert fallback.parent != Path(REAL_TEMPDIR), fallback
 
 
 def test_the_fallback_follows_the_tempdir_the_environment_names(

@@ -1,9 +1,9 @@
 """Whether this zadctl and the API still fit together: the platform says so, the CLI listens.
 
-The contract is the one the Operations Manager implements: `User-Agent: zadctl/<version>` on
-every request, `426` with `minimum` and `upgrade` below the supported minimum, the
-`X-ZADCTL-Recommended` header when a newer version is advised, and both limits under
-`clients.zadctl` in the public `/version`.
+The contract is the one proposed for the Operations Manager in RIG-Cluster#353, not live
+yet: `User-Agent: zadctl/<version>` on every request, `426` with `minimum` and `upgrade` below
+the supported minimum, the `X-ZADCTL-Recommended` header when a newer version is advised, and
+both limits under `clients.zadctl` in the public `/version`.
 """
 
 from __future__ import annotations

@@ -1,7 +1,9 @@
 """Whether this zadctl and the API it talks to still fit together.
 
 The platform decides, not the CLI. Every request says which zadctl sent it
-(``User-Agent: zadctl/<version>``), and the Operations Manager answers in one of three ways:
+(``User-Agent: zadctl/<version>``), and the Operations Manager can answer in one of three
+ways. That side is proposed in RIG-Cluster#353 and is not live yet; until it is, no answer
+carries any of this and every check below lets the command through.
 
 - ``426 Upgrade Required`` when this version is below the minimum it supports. The body
   names the minimum and where to upgrade; the CLI turns that into a :class:`Diagnosis`.

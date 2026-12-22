@@ -24,7 +24,7 @@ skaffold, dus alles hieronder staat er zodra het gecommit is; hermeten kan metee
 |---|---|---|---|
 | 17 | [Bij een aangevraagd domein is het werkende adres onvindbaar](#17) | half | Je weet niet waar het draait |
 | 11 | [Kortlevende projecttokens voor agents](#11) | half | Een token komt nog niet via de CLI |
-| 30 | [Een te oude zadctl hoort dat van de API](#30) | voorstel, PR volgt | Een oude versie faalt zonder te zeggen waarom |
+| 30 | [Een te oude zadctl hoort dat van de API](#30) | PR open (RIG-Cluster#353) | Een oude versie faalt zonder te zeggen waarom |
 | 7 | [Keycloak-realmblokkade heeft geen uitweg met projectrechten](#7) | | Project onbruikbaar |
 | 8 | [Attachment-inhoud is nergens te verifiëren](#8) | | Mount niet aantoonbaar |
 | 12 | [`approvals`: geen overzicht per project](#12) | | Alleen zichtbaar per deployment |
@@ -1007,7 +1007,7 @@ nooit te zien. Het kostte een middag om uit te vinden dat bijwerken genoeg was.
 - elk verzoek, ook naar `/version` en Keycloak, draagt `User-Agent: zadctl/<versie>`;
 - een `426` met `{"detail", "client": "zadctl", "version", "minimum", "upgrade"}` en de header
   `X-ZADCTL-Minimum` wordt een melding die de versie, het minimum en de upgradelink noemt, met
-  exitcode 1 en zonder opnieuw te proberen;
+  exitcode 1 en zonder opnieuw te proberen, ook op de servicecatalogus;
 - de header `X-ZADCTL-Recommended: <versie>` wordt één regel op stderr, één keer per run;
 - `zadctl login` vraagt `/version` vóór Keycloak, en weigert als `clients.zadctl.minimum`
   hoger is dan de eigen versie.

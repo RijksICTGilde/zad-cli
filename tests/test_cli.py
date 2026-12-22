@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -729,3 +730,76 @@ def test_a_setting_it_cannot_honour_is_one_line_and_not_a_traceback(variable: st
     assert result.returncode == 1, err
     assert message in err
     assert "Traceback" not in err
+
+
+def _zadctl_in(directory: Path, *args: str, **env: str) -> subprocess.CompletedProcess:
+    """The real entry point in `directory`, with none of the developer's ZAD_* variables."""
+    clean = {k: v for k, v in _PLAIN_ENV.items() if not k.startswith("ZAD_")}
+    return subprocess.run(
+        [sys.executable, "-m", "zad_cli", *args],
+        capture_output=True,
+        text=True,
+        env={**clean, "ZAD_CATALOG_OFFLINE": "1", **env},
+        cwd=directory,
+    )
+
+
+@pytest.mark.parametrize(
+    ("variable", "value", "key", "fixed"),
+    [
+        ("ZAD_VERSION_CHECK", "of", "version_check", "off"),
+        ("ZAD_OUTPUT_FORMAT", "jsn", "output", "json"),
+        ("ZAD_TABLE_STYLE", "line", "table_style", "lines"),
+    ],
+)
+def test_config_set_puts_right_a_setting_the_env_file_got_wrong(
+    tmp_path: Path, variable: str, value: str, key: str, fixed: str
+) -> None:
+    """A value every other command refuses must not also lock out the command that fixes it.
+
+    The refusal stays for everything else, so a typo is still loud; `zadctl config` is the
+    one group that runs anyway, and says what it found.
+    """
+    (tmp_path / ".env.zadctl").write_text(f"{variable}={value}\n")
+
+    refused = _zadctl_in(tmp_path, "version", "--client-only")
+    assert refused.returncode == 1, refused.stderr
+
+    fixing = _zadctl_in(tmp_path, "config", "set", key, fixed)
+    assert fixing.returncode == 0, fixing.stderr
+    assert value in _strip_ansi(fixing.stderr)
+    assert f"{variable}={fixed}" in (tmp_path / ".env.zadctl").read_text()
+
+    after = _zadctl_in(tmp_path, "version", "--client-only")
+    assert after.returncode == 0, after.stderr
+
+
+def test_config_unset_takes_out_a_bad_value(tmp_path: Path) -> None:
+    (tmp_path / ".env.zadctl").write_text("ZAD_VERSION_CHECK=of\n")
+
+    done = _zadctl_in(tmp_path, "config", "unset", "version_check")
+
+    assert done.returncode == 0, done.stderr
+    assert "ZAD_VERSION_CHECK" not in (tmp_path / ".env.zadctl").read_text()
+    assert _zadctl_in(tmp_path, "version", "--client-only").returncode == 0
+
+
+def test_an_exported_bad_value_still_lets_config_run(tmp_path: Path) -> None:
+    """Exported, the fix is in the shell and not in the file, and the warning says so by
+    naming the value; `config set` still writes, so the file is right once the export goes."""
+    done = _zadctl_in(tmp_path, "config", "set", "version_check", "off", ZAD_VERSION_CHECK="of")
+
+    assert done.returncode == 0, done.stderr
+    assert "of" in _strip_ansi(done.stderr)
+
+
+def test_config_list_still_refuses_what_it_cannot_resolve(tmp_path: Path) -> None:
+    """`config list` reports the resolved settings, and there are none to report: it says
+    so the way every other command does instead of showing a value nothing will use."""
+    (tmp_path / ".env.zadctl").write_text("ZAD_VERSION_CHECK=of\n")
+
+    done = _zadctl_in(tmp_path, "config", "list")
+
+    assert done.returncode == 1
+    assert "version_check must be one of" in _strip_ansi(done.stderr)
+    assert "Traceback" not in done.stderr

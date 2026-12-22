@@ -160,9 +160,13 @@ def unset_value(
         return
     formatter.render_success(f"Unset {key} (removed from {path})")
     # What it falls back to is the question you have right after removing it.
-    from zad_cli.settings import Settings
+    from zad_cli.settings import InvalidSettingError, Settings
 
-    source = Settings.resolve().sources.get(key)
+    try:
+        source = Settings.resolve().sources.get(key)
+    except InvalidSettingError:
+        # Another value in the file is still wrong; the root callback has said which.
+        return
     if source:
         formatter.render_success(f"{key} now comes from: {source_label(source)}")
 
@@ -294,6 +298,10 @@ def _effective(ctx: typer.Context) -> list[dict[str, str]]:
     """
     from zad_cli import credentials, update
 
+    if "settings" not in ctx.obj:
+        # There is nothing resolved to show; the root callback let `config` through only so
+        # the value can be put right, and the refusal is what every other command answers.
+        raise ctx.obj["settings_error"]
     settings = ctx.obj["settings"]
     sources = settings.sources
     values = {

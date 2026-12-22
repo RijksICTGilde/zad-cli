@@ -239,21 +239,36 @@ def main_callback(
     """Global options applied to all commands."""
     from zad_cli import update
     from zad_cli.output.formatter import OutputFormatter
-    from zad_cli.settings import Settings
+    from zad_cli.settings import VALID_OUTPUT_FORMATS, InvalidSettingError, Settings
 
     ctx.ensure_object(dict)
     output_format = _one_output_format(output, json_out=json_out, yaml_out=yaml_out)
-    settings = Settings.resolve(
-        api_url=api_url,
-        api_key=api_key,
-        project_id=project_id,
-        output_format=output_format,
-        verbose=verbose,
-        rollout=rollout,
-        keycloak_url=keycloak_url,
-        keycloak_realm=keycloak_realm,
-        keycloak_client_id=keycloak_client_id,
-    )
+    try:
+        settings = Settings.resolve(
+            api_url=api_url,
+            api_key=api_key,
+            project_id=project_id,
+            output_format=output_format,
+            verbose=verbose,
+            rollout=rollout,
+            keycloak_url=keycloak_url,
+            keycloak_realm=keycloak_realm,
+            keycloak_client_id=keycloak_client_id,
+        )
+    except InvalidSettingError as e:
+        # Every command refuses a value it cannot honour, except the group that writes the
+        # file it came from: a typo in `.env.zadctl` would otherwise also refuse the
+        # `zadctl config set` that puts it right. What it found is still said, on stderr.
+        if ctx.invoked_subcommand != "config":
+            raise
+        from rich.markup import escape
+
+        fmt = output_format if output_format in VALID_OUTPUT_FORMATS else "table"
+        formatter = OutputFormatter(fmt=fmt)
+        formatter.render_warning_text(escape(f"{e}. Only `zadctl config` runs until that is fixed."))
+        ctx.obj["formatter"] = formatter
+        ctx.obj["settings_error"] = e
+        return
     ctx.obj["settings"] = settings
     ctx.obj["formatter"] = OutputFormatter(
         fmt=settings.output_format, table_style=settings.table_style, width=settings.table_width

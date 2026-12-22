@@ -60,7 +60,8 @@ def run(*args: str):
         ("0.14.1", "0.14.1", False),
         ("0.15.0", "0.14.9", False),
         ("0.9.0", "0.10.0", True),  # numbers, not strings
-        ("0.0.0+local", "99.0.0", False),  # a build from source is never refused here
+        ("0.14.1", "0.15", False),  # a limit that is not X.Y.Z is not guessed at
+        ("0.14.1+local", "99.0.0", False),  # nor is a version of ours that is not X.Y.Z
         ("0.14.1", None, False),
         ("0.14.1", "nonsense", False),
     ],

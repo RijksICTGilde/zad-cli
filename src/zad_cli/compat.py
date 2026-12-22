@@ -12,8 +12,11 @@ The platform decides, not the CLI. Every request says which zadctl sent it
   in at the wrong realm otherwise fails there with nothing that names the version.
 
 A server that says nothing about it is an older server, and the CLI carries on as before.
-Only a version this CLI can read is ever compared: a build from source (``0.0.0+local``)
-is not refused on this side.
+Only a version this CLI can read as ``X.Y.Z`` is compared here, and an unreadable limit never
+stops a command on this side. That is not a promise about the platform: it reads ``X.Y.Z``
+from the front of the User-Agent and may still refuse it. A build from source reports the
+last release number (``__version__`` is kept by the release tooling), so it is compared like
+that release.
 """
 
 from __future__ import annotations

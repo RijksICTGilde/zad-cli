@@ -205,6 +205,25 @@ def test_a_stale_stamp_fetches_stamps_and_says_so(
 
 
 @respx.mock
+def test_the_notice_says_which_way_off_holds_everywhere(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    """`config set` writes the env file of the directory you are in, so the line that only
+    named it turned the notice off there and nowhere else. The export comes first, because
+    that is the one that does what "turn this off" promises."""
+    _unsuppressed(monkeypatch)
+    respx.head(update.LATEST_URL).mock(return_value=_redirect("v99.0.0"))
+
+    update.start(_settings())
+    update.finish(timeout=5.0)
+
+    err = capsys.readouterr().err
+    assert "Turn this off everywhere: export ZAD_VERSION_CHECK=off" in err
+    assert "Or only in this directory: zadctl config set version_check off" in err
+    assert err.index("export ZAD_VERSION_CHECK=off") < err.index("zadctl config set version_check off")
+
+
+@respx.mock
 def test_no_state_file_at_all_is_a_stale_one(monkeypatch: pytest.MonkeyPatch) -> None:
     _unsuppressed(monkeypatch)
     route = respx.head(update.LATEST_URL).mock(return_value=_redirect("v99.0.0"))

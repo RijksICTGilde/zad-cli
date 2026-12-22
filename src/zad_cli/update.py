@@ -463,7 +463,11 @@ def _warn(message: str) -> None:
 
 def _notify(latest: str, *, mode: str) -> None:
     _warn(f"zadctl {latest} is available (you have {__version__}). Upgrade: zadctl upgrade")
-    _warn("Turn this off: zadctl config set version_check off")
+    # The export first: `config set` writes this directory's env file, and a notice that
+    # comes back the next day in another directory was not turned off. Two lines, each
+    # short enough that Rich does not wrap it through the middle of the command.
+    _warn("Turn this off everywhere: export ZAD_VERSION_CHECK=off")
+    _warn("Or only in this directory: zadctl config set version_check off")
     if mode != "prompt" or not (sys.stdin.isatty() and sys.stderr.isatty()):
         return
     # The question goes to stderr with the notice it belongs to: stdout is the command's

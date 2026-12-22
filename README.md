@@ -138,7 +138,8 @@ GitHub whether a newer release exists and puts one line on stderr:
 
 ```
 zadctl 0.14.0 is available (you have 0.13.4). Upgrade: zadctl upgrade
-Turn this off: zadctl config set version_check off
+Turn this off everywhere: export ZAD_VERSION_CHECK=off
+Or only in this directory: zadctl config set version_check off
 ```
 
 That is a single `HEAD` request on the release page, on a background thread that the CLI waits

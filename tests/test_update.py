@@ -483,6 +483,61 @@ def test_a_pipx_install_is_recognised(monkeypatch: pytest.MonkeyPatch) -> None:
     assert update.python_upgrade_command("pipx") == ["pipx", "upgrade", "zad-cli"]
 
 
+@pytest.mark.parametrize(
+    "executable",
+    [
+        "/home/x/src/pipx-experiments/zad-cli/.venv/bin/python",
+        "/home/pipxfan/project/.venv/bin/python",
+        "/home/x/myuv/tools/project/.venv/bin/python",
+    ],
+)
+def test_a_path_that_only_mentions_pipx_or_uv_is_not_their_install(
+    monkeypatch: pytest.MonkeyPatch, executable: str
+) -> None:
+    """A substring is not a layout: a checkout under `~/src/pipx-experiments`, or a user
+    called `pipxfan`, made a plain virtualenv a pipx install, and `zadctl upgrade` then
+    ran `pipx` for a copy pipx never installed."""
+    monkeypatch.setattr(update, "executable_path", lambda: None)
+    monkeypatch.setattr(update, "_source_checkout", lambda: False)
+    monkeypatch.setattr(sys, "executable", executable)
+    monkeypatch.setattr(sys, "prefix", str(Path(executable).parent.parent))
+
+    assert update.install_kind() == "pip"
+
+
+@pytest.mark.parametrize(
+    ("executable", "kind"),
+    [
+        ("/home/x/.local/share/pipx/venvs/zad-cli/bin/python", "pipx"),
+        ("C:\\Users\\x\\pipx\\venvs\\zad-cli\\Scripts\\python.exe", "pipx"),
+        ("/Users/x/.local/share/uv/tools/zad-cli/bin/python", "uv-tool"),
+        ("C:\\Users\\x\\AppData\\Roaming\\uv\\data\\tools\\zad-cli\\Scripts\\python.exe", "uv-tool"),
+    ],
+)
+def test_the_tool_layouts_are_recognised_where_they_live(
+    monkeypatch: pytest.MonkeyPatch, executable: str, kind: str
+) -> None:
+    monkeypatch.setattr(update, "executable_path", lambda: None)
+    monkeypatch.setattr(update, "_source_checkout", lambda: False)
+    monkeypatch.setattr(sys, "executable", executable)
+
+    assert update.install_kind() == kind
+
+
+@pytest.mark.parametrize(("variable", "kind"), [("PIPX_HOME", "pipx"), ("UV_TOOL_DIR", "uv-tool")])
+def test_a_moved_tool_directory_is_still_recognised(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, variable: str, kind: str
+) -> None:
+    home = tmp_path / "elsewhere"
+    venv = home / ("venvs" if kind == "pipx" else "") / "zad-cli"
+    monkeypatch.setenv(variable, str(home))
+    monkeypatch.setattr(update, "executable_path", lambda: None)
+    monkeypatch.setattr(update, "_source_checkout", lambda: False)
+    monkeypatch.setattr(sys, "executable", str(venv / "bin" / "python"))
+
+    assert update.install_kind() == kind
+
+
 def test_a_working_copy_is_a_source_install(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(update, "executable_path", lambda: None)
     monkeypatch.setattr(sys, "executable", "/usr/bin/python3")

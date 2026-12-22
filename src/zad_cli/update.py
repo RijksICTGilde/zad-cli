@@ -532,6 +532,29 @@ def _source_checkout() -> bool:
     return (module.parent.parent.parent / ".git").exists()
 
 
+def _in_tool_directory(path: str, variable: str, *layouts: tuple[str, ...], home_subdir: str | None = None) -> bool:
+    """Whether `path` lies in a tool's own directory: one of its default `layouts`, as whole
+    path components in a row, or under the directory `variable` moves it to.
+
+    Components and not a substring: `~/src/pipx-experiments` or a user called `pipxfan` is
+    not a pipx install, and running pipx for it upgrades a copy pipx never made.
+    """
+    parts = [part.lower() for part in re.split(r"[\\/]+", path) if part]
+    for layout in layouts:
+        width = len(layout)
+        if any(tuple(parts[i : i + width]) == layout for i in range(len(parts) - width + 1)):
+            return True
+    moved = (os.environ.get(variable) or "").strip()
+    if not moved:
+        return False
+    base = Path(moved) / home_subdir if home_subdir else Path(moved)
+    try:
+        Path(path).relative_to(base)
+    except ValueError:
+        return False
+    return True
+
+
 def install_kind() -> str:
     """How this copy was installed: binary, uv-tool, pipx, pip, source or system.
 
@@ -553,10 +576,9 @@ def install_kind() -> str:
     located = executable_path()
     if located is not None:
         paths.append(str(located))
-    haystack = " ".join(paths).replace("\\", "/")
-    if "uv/tools" in haystack:
+    if any(_in_tool_directory(path, "UV_TOOL_DIR", ("uv", "tools"), ("uv", "data", "tools")) for path in paths):
         return "uv-tool"
-    if "pipx" in haystack:
+    if any(_in_tool_directory(path, "PIPX_HOME", ("pipx", "venvs"), home_subdir="venvs") for path in paths):
         return "pipx"
     if _source_checkout():
         return "source"

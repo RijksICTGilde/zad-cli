@@ -110,9 +110,12 @@ See: https://python-semantic-release.readthedocs.io/
 - **`zadctl upgrade`, and a daily check for a newer release.** Once a day zadctl asks GitHub
   for the latest release and, when it is newer, says so in one line on stderr. It stays quiet
   in CI, under `--output json/yaml`, during shell completion and when stderr is not a
-  terminal; `zadctl config set version_check off` turns it off, `prompt` offers the upgrade
-  there and then. `zadctl upgrade` replaces the standalone binary in place after checking its
-  sha256 against the release's `SHA256SUMS`, and runs `uv tool`, `pipx` or `pip` for a Python
+  terminal. `ZAD_VERSION_CHECK=off` turns it off everywhere, `zadctl config set version_check
+  off` only in the current directory, and `prompt` offers the upgrade there and then.
+  `zadctl upgrade` replaces the standalone binary in place after checking its sha256 against
+  the release's `SHA256SUMS` (integrity, not provenance: both come from the same release), and
+  first asks the new binary for its version, so one that does not start here is not
+  installed. It runs `uv tool`, `pipx` or `pip` for a Python
   install. `--check` only reports and exits 1 when a newer release exists, `--to` names a
   release. The release workflow now upgrades the previous release to the new one, so the
   path is tested against what was really published; that starts with the release after this

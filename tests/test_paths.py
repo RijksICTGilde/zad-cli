@@ -95,6 +95,20 @@ def test_xdg_cache_home_wins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
     assert cache_dir() == tmp_path / "xdg" / "zad"
 
 
+@pytest.mark.parametrize("relative", ["relcache", "./relcache", "relcache/sub"])
+def test_a_relative_xdg_cache_home_is_ignored(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, relative: str) -> None:
+    """The XDG spec calls a relative path invalid and says to ignore it.
+
+    Taken as it came, it made a cache directory in whatever directory zadctl ran in.
+    """
+    monkeypatch.setenv("XDG_CACHE_HOME", relative)
+    monkeypatch.setattr(Path, "home", classmethod(lambda _cls: tmp_path / "home"))
+
+    assert cache_dir() == tmp_path / "home" / ".cache" / "zad"
+    cache_file("version-check.json")
+    assert not Path("relcache").exists()
+
+
 def test_home_is_the_default(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
     monkeypatch.setattr(Path, "home", classmethod(lambda _cls: tmp_path / "home"))

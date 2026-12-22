@@ -16,9 +16,11 @@ def cache_dir() -> Path:
 
     Asked on every call and not at import: `Path.home()` raises under a UID that is in no
     passwd file, and a cache that cannot be found is a cache miss, not a failed command.
+    A relative `XDG_CACHE_HOME` is ignored, as the XDG spec says: it would put a cache in
+    every directory zadctl runs in.
     """
     xdg = (os.environ.get("XDG_CACHE_HOME") or "").strip()
-    if xdg:
+    if xdg and Path(xdg).is_absolute():
         return Path(xdg) / "zad"
     try:
         return Path.home() / ".cache" / "zad"

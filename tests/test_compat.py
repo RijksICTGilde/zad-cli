@@ -15,8 +15,8 @@ import pytest
 import respx
 from typer.testing import CliRunner
 
-from zad_cli import __version__, compat
-from zad_cli.api import registry
+from zad_cli import __version__, auth, compat
+from zad_cli.api import registry, spec
 from zad_cli.api.client import ZadClient
 from zad_cli.cli import app
 
@@ -85,6 +85,42 @@ def test_the_version_endpoint_is_asked_as_zadctl_too():
     route = respx.get(f"{WEB}/version").mock(return_value=httpx.Response(200, json={"name": "ZAD"}))
     ZadClient(api_url=API, api_key="k").server_version()
     assert route.calls[0].request.headers["User-Agent"] == f"zadctl/{__version__}"
+
+
+@respx.mock
+def test_the_catalog_is_asked_as_zadctl_too(monkeypatch: pytest.MonkeyPatch):
+    """Behaviour, not decoration: the header is what lets the platform answer the catalog with a 426."""
+    monkeypatch.delenv("ZAD_CATALOG_OFFLINE")
+    route = respx.get(f"{API}/v2/services").mock(return_value=httpx.Response(200, json={"services": []}))
+    registry.load_catalog(API, refresh=True)
+    assert route.calls[0].request.headers["User-Agent"] == f"zadctl/{__version__}"
+
+
+@respx.mock
+def test_the_live_spec_is_asked_as_zadctl_too(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("ZAD_CATALOG_OFFLINE")
+    route = respx.get(f"{WEB}/openapi.json").mock(return_value=httpx.Response(200, json={"paths": {}}))
+    spec.load_live_spec(API, refresh=True)
+    assert route.calls[0].request.headers["User-Agent"] == f"zadctl/{__version__}"
+
+
+@respx.mock
+def test_keycloak_is_asked_as_zadctl_too():
+    discovery = respx.get(f"{ISSUER}/.well-known/openid-configuration").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "issuer": ISSUER,
+                "token_endpoint": f"{ISSUER}/protocol/openid-connect/token",
+                "authorization_endpoint": f"{ISSUER}/protocol/openid-connect/auth",
+            },
+        )
+    )
+    token = respx.post(f"{ISSUER}/protocol/openid-connect/token").mock(return_value=httpx.Response(400, json={}))
+    endpoints = auth.Endpoints.discover(ISSUER)
+    auth._post(endpoints.token, {"grant_type": "refresh_token"})
+    assert discovery.calls[0].request.headers["User-Agent"] == f"zadctl/{__version__}"
+    assert token.calls[0].request.headers["User-Agent"] == f"zadctl/{__version__}"
 
 
 # --- Below the minimum: 426 ---
@@ -175,7 +211,7 @@ def test_no_warning_when_this_version_already_is_the_recommended_one(capsys: pyt
 # --- Before signing in ---
 
 
-def _keycloak_is_never_asked():
+def _keycloak_route():
     return respx.get(f"{ISSUER}/.well-known/openid-configuration").mock(return_value=httpx.Response(500))
 
 
@@ -185,7 +221,7 @@ def test_login_refuses_a_version_below_the_minimum_before_keycloak(monkeypatch: 
     respx.get(f"{WEB}/version").mock(
         return_value=httpx.Response(200, json={"name": "ZAD", "clients": {"zadctl": {"minimum": "99.0.0"}}})
     )
-    keycloak = _keycloak_is_never_asked()
+    keycloak = _keycloak_route()
     result = run("login")
     assert result.exit_code == 1
     assert "too old for this API, at least 99.0.0 is needed" in " ".join(result.output.split())
@@ -198,7 +234,7 @@ def test_login_warns_below_the_recommendation_and_goes_on(monkeypatch: pytest.Mo
     respx.get(f"{WEB}/version").mock(
         return_value=httpx.Response(200, json={"clients": {"zadctl": {"minimum": None, "recommended": "99.0.0"}}})
     )
-    keycloak = _keycloak_is_never_asked()
+    keycloak = _keycloak_route()
     result = run("login")
     assert "99.0.0 is recommended for this API" in " ".join(result.output.split())
     assert keycloak.called
@@ -216,7 +252,7 @@ def test_login_warns_below_the_recommendation_and_goes_on(monkeypatch: pytest.Mo
 def test_login_goes_on_when_the_server_says_nothing_about_it(monkeypatch: pytest.MonkeyPatch, answer):
     monkeypatch.delenv("ZAD_CATALOG_OFFLINE")
     respx.get(f"{WEB}/version").mock(return_value=answer)
-    keycloak = _keycloak_is_never_asked()
+    keycloak = _keycloak_route()
     run("login")
     assert keycloak.called
 
@@ -225,7 +261,7 @@ def test_login_goes_on_when_the_server_says_nothing_about_it(monkeypatch: pytest
 def test_login_goes_on_when_the_version_endpoint_is_unreachable(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("ZAD_CATALOG_OFFLINE")
     respx.get(f"{WEB}/version").mock(side_effect=httpx.ConnectError("no route"))
-    keycloak = _keycloak_is_never_asked()
+    keycloak = _keycloak_route()
     run("login")
     assert keycloak.called
 

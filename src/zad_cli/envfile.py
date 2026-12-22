@@ -9,7 +9,8 @@ over it: the one that logged in last decides what the other one talks to. Keepin
 next to the code makes directories independent, which is the unit people actually work in.
 
 The file holds secrets, so it is written 0600. When git would pick it up, the CLI adds its
-name to `.git/info/exclude`, the one other file it touches, or says why it could not.
+name to `.git/info/exclude`, or says it could not. The API caches under ``~/.cache/zad``
+are not state: deleting them costs one fetch.
 
 **Why not plain `.env`.** That name belongs to whoever got to the directory first: docker
 compose, a dotenv loader, a colleague's script. Writing there means editing a shared file and

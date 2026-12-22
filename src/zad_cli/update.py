@@ -751,10 +751,18 @@ def install_archive(archive: bytes, *, name: str, sums: str, target: Path) -> No
     moved_aside = False
     try:
         # In the target's own directory, so the replace stays on one filesystem and is atomic.
-        with tempfile.NamedTemporaryFile(dir=target.parent, prefix=f".{target.name}.", delete=False) as handle:
+        # The target's suffix too, so on Windows the copy is an `.exe` that can be asked below.
+        with tempfile.NamedTemporaryFile(
+            dir=target.parent, prefix=f".{target.name}.", suffix=target.suffix, delete=False
+        ) as handle:
             temporary = Path(handle.name)
             handle.write(payload)
         os.chmod(temporary, 0o755)
+        # Asked before it goes in place, not after: a wrong-architecture asset or a libc
+        # mismatch passes the checksum, and once it has replaced the working binary there is
+        # no zadctl left to report the failure with.
+        if binary_version(temporary) is None:
+            raise UpgradeError(f"The zadctl in {name} does not start here, so {target} was left as it was.")
         if windows and target.exists():
             # os.replace, not Path.rename: a `.old` that could not be unlinked above would
             # make the rename itself fail instead of being overwritten.

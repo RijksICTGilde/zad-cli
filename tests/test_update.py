@@ -1066,6 +1066,21 @@ def test_an_archive_holding_the_wrong_binary_is_refused(tmp_path: Path) -> None:
     assert target.read_bytes() == b"the old one"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the stand-in binaries are shell scripts")
+def test_a_binary_that_does_not_start_leaves_the_old_one_in_place(tmp_path: Path) -> None:
+    # A checksum that matches says nothing about whether it runs here: an asset for another
+    # architecture or libc passes it and then fails to start.
+    archive = _archive(b"#!/bin/sh\nexit 1\n")
+    target = tmp_path / "zadctl"
+    target.write_bytes(b"the old one")
+
+    with pytest.raises(update.UpgradeError, match="does not start here"):
+        update.install_archive(archive, name=ASSET, sums=_sums(archive), target=target)
+
+    assert target.read_bytes() == b"the old one"
+    assert [p.name for p in tmp_path.iterdir()] == ["zadctl"]
+
+
 def test_an_archive_that_is_not_an_archive_is_an_upgrade_error(tmp_path: Path) -> None:
     # Not a tarfile.ReadError out of the command: `zadctl upgrade` has one failure shape.
     rubbish = b"not a tarball at all"

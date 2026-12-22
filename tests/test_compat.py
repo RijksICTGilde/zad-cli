@@ -16,6 +16,7 @@ import respx
 from typer.testing import CliRunner
 
 from zad_cli import __version__, compat
+from zad_cli.api import registry
 from zad_cli.api.client import ZadClient
 from zad_cli.cli import app
 
@@ -219,3 +220,59 @@ def test_version_leaves_the_limits_out_for_an_older_server():
     respx.get(f"{WEB}/version").mock(return_value=httpx.Response(200, json={"name": "ZAD"}))
     info = json.loads(run("-o", "json", "version").stdout)
     assert "zadctl" not in info["server"]
+
+
+# --- Below the minimum, on the catalog ---
+#
+# The catalog is fetched without a key and falls back to a cache or the bundled snapshot
+# when the API does not answer. A 426 is an answer: it must not become "the API did not
+# answer, point at another api_url", which sends someone to fix the wrong thing.
+
+
+def _catalog_says_too_old(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ZAD_CATALOG_OFFLINE")
+    respx.get(f"{API}/v2/services").mock(return_value=httpx.Response(426, json=TOO_OLD))
+    respx.get(url__startswith=f"{API}/v2/services/").mock(return_value=httpx.Response(426, json=TOO_OLD))
+    # Outside /api/, so the platform never answers it with a 426.
+    respx.get(f"{WEB}/openapi.json").mock(return_value=httpx.Response(404))
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("service", "list"),
+        ("service", "describe", "postgresql-database"),
+        ("guide",),
+    ],
+)
+@respx.mock
+def test_a_426_on_the_catalog_says_too_old_not_unreachable(monkeypatch: pytest.MonkeyPatch, args):
+    _catalog_says_too_old(monkeypatch)
+    result = run("--refresh-catalog", *args)
+    output = " ".join(result.output.split())
+    assert result.exit_code == 1
+    assert f"zadctl {__version__} is too old for this API, at least 99.0.0 is needed" in output
+    assert "did not answer" not in output
+    assert "bundled service catalog" not in output
+
+
+@respx.mock
+def test_a_426_on_the_catalog_in_json_is_the_same_object(monkeypatch: pytest.MonkeyPatch):
+    _catalog_says_too_old(monkeypatch)
+    result = run("-o", "json", "--refresh-catalog", "service", "list")
+    error = json.loads(result.stdout)
+    assert result.exit_code == 1
+    assert error["fault"] == "UserConfig"
+    assert error["status_code"] == 426
+
+
+@respx.mock
+def test_a_426_on_one_service_is_not_hidden_behind_a_cached_catalog(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("ZAD_CATALOG_OFFLINE")
+    snapshot = json.loads(registry.SNAPSHOT_PATH.read_text())
+    respx.get(f"{API}/v2/services").mock(return_value=httpx.Response(200, json=snapshot))
+    respx.get(f"{API}/v2/services/postgresql-database").mock(return_value=httpx.Response(426, json=TOO_OLD))
+    respx.get(f"{WEB}/openapi.json").mock(return_value=httpx.Response(404))
+    result = run("service", "describe", "postgresql-database")
+    assert result.exit_code == 1
+    assert "too old for this API" in " ".join(result.output.split())

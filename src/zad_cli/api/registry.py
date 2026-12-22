@@ -269,10 +269,20 @@ def _write_cache(path: Path, payload: dict[str, Any]) -> None:
 
 
 def _fetch(api_url: str, path: str, timeout: float) -> dict[str, Any]:
-    """Fetch a catalog endpoint. No API key: this metadata is project-independent."""
+    """Fetch a catalog endpoint. No API key: this metadata is project-independent.
+
+    A ``426`` is raised as a :class:`ZadApiError` rather than an ``httpx.HTTPError``, so the
+    fallbacks below do not catch it: the API did answer, and what it said is that this zadctl
+    is too old. Falling back to the snapshot would hide that behind "the API did not answer".
+    """
     response = httpx.get(
         f"{api_url.rstrip('/')}{path}", timeout=timeout, follow_redirects=True, headers=compat.headers()
     )
+    if response.status_code == 426:
+        from zad_cli.api.client import ZadApiError
+
+        diagnosis = compat.diagnose_426(response)
+        raise ZadApiError(426, diagnosis.headline, diagnosis=diagnosis)
     response.raise_for_status()
     return response.json()
 

@@ -77,11 +77,19 @@ def get_catalog(ctx: typer.Context) -> ServiceCatalog:
     if ctx.obj.get("catalog"):
         return ctx.obj["catalog"]
 
+    from zad_cli.api.client import ZadApiError
     from zad_cli.api.registry import load_catalog
 
     settings = ctx.obj["settings"]
     try:
         catalog = load_catalog(settings.api_url, refresh=ctx.obj.get("refresh_catalog", False))
+    except ZadApiError as e:
+        # The API answered, with a reason (today: this zadctl is too old). Say that, not
+        # "could not load", and with the exit code the reason carries.
+        if e.diagnosis is None:
+            raise
+        ctx.obj["formatter"].render_diagnosis(e.diagnosis)
+        raise typer.Exit(e.diagnosis.exit_code) from e
     except Exception as e:  # noqa: BLE001 - httpx and json errors alike leave us without a catalog
         print(f"Error: could not load the service catalog from {settings.api_url}: {e}", file=sys.stderr)
         raise typer.Exit(2) from e

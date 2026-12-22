@@ -5,8 +5,10 @@ from __future__ import annotations
 import typer
 
 from zad_cli.guide import SECTION_NAMES, UnknownSectionError, build_guide, render_markdown
+from zad_cli.helpers import handle_api_errors
 
 
+@handle_api_errors
 def guide_command(
     ctx: typer.Context,
     section: str = typer.Option(

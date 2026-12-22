@@ -1524,6 +1524,7 @@ def unassign(
 
 
 @app.command()
+@handle_api_errors
 def describe(
     ctx: typer.Context,
     service_name: Annotated[str, typer.Argument(help="Service name", autocompletion=complete_service)],

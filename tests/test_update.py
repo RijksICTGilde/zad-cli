@@ -1100,6 +1100,73 @@ def test_a_binary_that_does_not_start_leaves_the_old_one_in_place(tmp_path: Path
     assert [p.name for p in tmp_path.iterdir()] == ["zadctl"]
 
 
+WINDOWS_ASSET = "zadctl_windows_amd64.zip"
+
+
+def _zip(payload: bytes = b"the new one") -> bytes:
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        bundle.writestr("zadctl.exe", payload)
+    return buffer.getvalue()
+
+
+def _windows(monkeypatch: pytest.MonkeyPatch, *, replace=os.replace) -> None:
+    """`update.os` as Windows reports itself, on any machine, with `replace` swapped in.
+
+    A proxy module rather than patching `os.name`: the rest of the process, pathlib among
+    it, keeps reading the real one. `binary_name()` reads `update.os` too, which is why the
+    archive holds `zadctl.exe`.
+    """
+
+    class _WindowsOS(types.ModuleType):
+        def __getattr__(self, key: str) -> object:
+            return getattr(os, key)
+
+    fake = _WindowsOS("os")
+    fake.name = "nt"
+    fake.replace = replace
+    monkeypatch.setattr(update, "os", fake)
+    # The stand-in is bytes, not a program; whether it starts is pinned elsewhere.
+    monkeypatch.setattr(update, "binary_version", lambda path: "zadctl 99.0.0")
+
+
+def test_on_windows_the_running_binary_is_moved_aside_first(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _windows(monkeypatch)
+    archive = _zip()
+    target = tmp_path / "zadctl.exe"
+    target.write_bytes(b"the old one")
+
+    update.install_archive(archive, name=WINDOWS_ASSET, sums=_sums(archive, name=WINDOWS_ASSET), target=target)
+
+    assert target.read_bytes() == b"the new one"
+    assert (tmp_path / "zadctl.exe.old").read_bytes() == b"the old one"
+
+
+def test_on_windows_a_failed_second_move_puts_the_old_binary_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The old binary is already aside when the new one is moved in; if that move fails,
+    the machine would otherwise be left with a `.old` and no zadctl at all."""
+
+    def replace(src: object, dst: object) -> None:
+        if Path(str(src)).name.startswith(".zadctl.exe."):
+            raise PermissionError("held open by a virus scanner")
+        os.replace(src, dst)
+
+    _windows(monkeypatch, replace=replace)
+    archive = _zip()
+    target = tmp_path / "zadctl.exe"
+    target.write_bytes(b"the old one")
+
+    with pytest.raises(update.UpgradeError, match="Could not install"):
+        update.install_archive(archive, name=WINDOWS_ASSET, sums=_sums(archive, name=WINDOWS_ASSET), target=target)
+
+    assert target.read_bytes() == b"the old one"
+    assert [p.name for p in tmp_path.iterdir()] == ["zadctl.exe"]
+
+
 def test_an_archive_that_is_not_an_archive_is_an_upgrade_error(tmp_path: Path) -> None:
     # Not a tarfile.ReadError out of the command: `zadctl upgrade` has one failure shape.
     rubbish = b"not a tarball at all"

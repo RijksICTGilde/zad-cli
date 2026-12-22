@@ -30,7 +30,8 @@ from zad_cli import __version__
 from zad_cli.api.errors import Diagnosis, Fault
 
 USER_AGENT = f"zadctl/{__version__}"
-UPGRADE_URL = "https://github.com/RijksICTGilde/zad-cli#installation"
+# The same link the platform puts in a 426 (RIG-Cluster#353), so the two never disagree.
+UPGRADE_URL = "https://github.com/RijksICTGilde/zad-cli/releases/latest"
 RECOMMENDED_HEADER = "X-ZADCTL-Recommended"
 MINIMUM_HEADER = "X-ZADCTL-Minimum"
 
@@ -68,16 +69,27 @@ def web_url(api_url: str) -> str:
     return url.rstrip("/")
 
 
+def how_to_upgrade(link: object = None) -> str:
+    """The one sentence on upgrading, used wherever this module says a version is behind.
+
+    One place, so a 426, a refused login and a recommendation never give different advice.
+    """
+    link = link if isinstance(link, str) and link else UPGRADE_URL
+    return (
+        f"Upgrade the way you installed it: download the binary again from {link}, "
+        "or run `uv tool upgrade zad-cli` for an install with uv."
+    )
+
+
 def too_old(minimum: object, *, upgrade: object = None, summary: str | None = None) -> Diagnosis:
     """The diagnosis for a zadctl the platform no longer supports."""
-    link = upgrade if isinstance(upgrade, str) and upgrade else UPGRADE_URL
     wanted = f", at least {minimum} is needed" if isinstance(minimum, str) and minimum else ""
     return Diagnosis(
         fault=Fault.USER_CONFIG,
         headline=f"zadctl {__version__} is too old for this API{wanted}.",
         summary=summary,
         next_steps=[
-            f"Install the latest release: {link}",
+            how_to_upgrade(upgrade),
             "Check with `zadctl version` that the new one is the one on your PATH.",
         ],
         status_code=426,
@@ -106,8 +118,8 @@ def say_recommended(recommended: object) -> None:
     from zad_cli.output.formatter import err_console
 
     err_console.print(
-        f"[yellow]zadctl {__version__} works, but {recommended} is recommended for this API; "
-        f"upgrade: {UPGRADE_URL}[/yellow]"
+        f"[yellow]zadctl {__version__} works, but {recommended} is recommended for this API. "
+        f"{how_to_upgrade()}[/yellow]"
     )
 
 
@@ -138,16 +150,16 @@ def check_before_login(api_url: str, *, timeout: float = 5.0) -> Diagnosis | Non
     # and so does this, which is also what keeps the test suite off the network.
     if registry.offline():
         return None
+    # `/version` lies outside `/api/`, so the platform never answers it with a 426: the
+    # limits come in the body, under `clients.zadctl`, as `minimum` and `recommended` only.
     try:
         response = httpx.get(f"{web_url(api_url)}/version", timeout=timeout, follow_redirects=True, headers=headers())
-        if response.status_code == 426:
-            return diagnose_426(response)
         response.raise_for_status()
         limits = client_limits(response.json())
     except (httpx.HTTPError, ValueError):
         return None
     if below(limits.get("minimum")):
-        return too_old(limits.get("minimum"), upgrade=limits.get("upgrade"))
+        return too_old(limits.get("minimum"))
     say_recommended(limits.get("recommended"))
     return None
 

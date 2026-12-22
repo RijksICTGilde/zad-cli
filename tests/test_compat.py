@@ -120,6 +120,34 @@ def test_a_426_without_a_readable_body_still_has_the_header():
     assert "at least 98.0.0 is needed" in " ".join(result.output.split())
 
 
+# --- One way to upgrade, wherever it is said ---
+
+
+UPGRADE_ADVICE = (
+    "Upgrade the way you installed it: download the binary again from "
+    "https://github.com/RijksICTGilde/zad-cli/releases/latest, "
+    "or run `uv tool upgrade zad-cli` for an install with uv."
+)
+
+
+@respx.mock
+def test_every_too_old_message_gives_the_same_upgrade_advice(monkeypatch: pytest.MonkeyPatch, capsys):
+    """The 426, the login refusal and the recommendation say one thing, the link the platform uses."""
+    advice = UPGRADE_ADVICE
+    body = {key: value for key, value in TOO_OLD.items() if key != "upgrade"}
+    respx.get(f"{API}/v2/projects/p").mock(return_value=httpx.Response(426, json=body))
+    assert advice in " ".join(run("project", "describe").output.split())
+
+    monkeypatch.delenv("ZAD_CATALOG_OFFLINE")
+    respx.get(f"{WEB}/version").mock(
+        return_value=httpx.Response(200, json={"clients": {"zadctl": {"minimum": "99.0.0", "recommended": None}}})
+    )
+    assert advice in " ".join(run("login").output.split())
+
+    compat.say_recommended("99.0.0")
+    assert advice in " ".join(capsys.readouterr().err.split())
+
+
 # --- Below the recommendation: a warning, once ---
 
 

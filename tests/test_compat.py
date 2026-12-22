@@ -244,11 +244,27 @@ def test_version_shows_the_limits_the_server_gives():
     assert info["server"]["zadctl"] == {"minimum": "0.1.0", "recommended": "0.2.0"}
 
 
+@pytest.mark.parametrize(
+    "server",
+    [
+        {"name": "ZAD"},  # an older server
+        {"name": "ZAD", "clients": {"zadctl": {"minimum": None, "recommended": None}}},  # limits not set
+    ],
+)
 @respx.mock
-def test_version_leaves_the_limits_out_for_an_older_server():
-    respx.get(f"{WEB}/version").mock(return_value=httpx.Response(200, json={"name": "ZAD"}))
+def test_version_leaves_the_limits_out_when_there_are_none(server):
+    respx.get(f"{WEB}/version").mock(return_value=httpx.Response(200, json=server))
     info = json.loads(run("-o", "json", "version").stdout)
     assert "zadctl" not in info["server"]
+
+
+@respx.mock
+def test_version_shows_only_the_limit_that_is_set():
+    respx.get(f"{WEB}/version").mock(
+        return_value=httpx.Response(200, json={"clients": {"zadctl": {"minimum": None, "recommended": "0.2.0"}}})
+    )
+    info = json.loads(run("-o", "json", "version").stdout)
+    assert info["server"]["zadctl"] == {"recommended": "0.2.0"}
 
 
 # --- Below the minimum, on the catalog ---
